@@ -7,6 +7,10 @@ coverage/
 .env*
 !.env.example
 data/
+*.db
+*.db-shm
+*.db-wal
+go-backend/d1-export.sql
 .wrangler/
 .dev.vars
 .dev.vars.*

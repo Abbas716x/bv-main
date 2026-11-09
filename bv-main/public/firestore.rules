@@ -2,7 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // The deployed app uses the authenticated Express API, not direct client Firestore access.
-    // Keep Firestore closed until Firebase Authentication and server-side authorization are implemented.
+    // Keep Firestore closed; the server API is the only supported data access path.
     match /{document=**} {
       allow read, write: if false;
     }

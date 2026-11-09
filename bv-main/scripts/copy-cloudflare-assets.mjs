@@ -6,9 +6,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const output = path.join(root, 'dist');
 const files = [
   'adminx.html',
-  'app.js',
-  'backend-config.js',
-  'security.js',
+  'api-config.js',
   'styles.css',
   'ion-storm.js',
   'sw.js'

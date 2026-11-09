@@ -9,10 +9,12 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "tsx server.ts",
-    "build": "vite build && node scripts/copy-cloudflare-assets.mjs",
+    "build": "vite build && node scripts/copy-cloudflare-assets.mjs && node scripts/minify-client-assets.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "admin:hash": "node scripts/create-admin-secret-hash.mjs",
+    "admin:configure": "node configure-admin-secrets.mjs",
     "cf:d1:create": "wrangler d1 create thunder-lounge-data",
     "cf:d1:migrate": "wrangler d1 migrations apply thunder-lounge-data --remote",
     "deploy": "npm run build && wrangler deploy"

@@ -11,8 +11,8 @@
     const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     const fmt = n => new Intl.NumberFormat('en-US').format(Math.round(n || 0));
     const now = () => Date.now();
-
     function pad(n) { return String(n).padStart(2, '0'); }
+
     function timeStr(sec) {
         sec = Math.max(0, Math.floor(sec));
         return pad(Math.floor(sec / 3600)) + ':' + pad(Math.floor((sec % 3600) / 60)) + ':' + pad(sec % 60);
@@ -30,8 +30,8 @@
 
     function facilityLabel(facility) {
         return ({
-            playstation: 'بلايستيشن',
-            'table-tennis': 'منضدة تنس',
+            playstation: 'بلايستيشن / PS5',
+            'table-tennis': 'منضدة',
             billiards: 'بليارد',
             dominoes: 'دومنة',
             cafe: 'كافيه'
@@ -86,6 +86,7 @@
     let liveTickerInterval = null;
     let deferredInstallPrompt = null;
     let activeMenuCategoryId = null;
+    const adminKeyOnlyRoute = window.location.pathname === '/ZXCVBNOQI7';
 
     // Toast Notification Dispatcher
     function toast(msg, type = 'info', duration = 2800) {
@@ -186,47 +187,17 @@
     }
     function closeModal(id) {
         try {
+            if (id === 'modal-add-table') closeFacilityPicker();
             const el = document.getElementById(id);
             if (el) el.style.display = 'none';
         } catch (e) {}
     }
-    function placeNavigationTrigger(viewName) {
-        const trigger = $('#navigation-trigger');
-        const view = document.getElementById('view-' + viewName);
-        if (!trigger || !view) return;
-
-        const currentSlot = trigger.parentElement;
-        if (currentSlot?.classList.contains('navigation-slot')) {
-            currentSlot.classList.remove('navigation-slot');
-            currentSlot.textContent = currentSlot.dataset.moduleLabel || '';
-        }
-
-        const slot = view.querySelector('.stat-tag, .badge-live');
-        if (!slot) {
-            document.body.appendChild(trigger);
-            trigger.classList.add('navigation-trigger-floating');
-            return;
-        }
-
-        slot.dataset.moduleLabel = slot.dataset.moduleLabel || slot.textContent.trim();
-        slot.textContent = '';
-        slot.classList.add('navigation-slot');
-        slot.appendChild(trigger);
-        trigger.classList.remove('navigation-trigger-floating');
-    }
-
     function openDrawer() {
         try {
             const drawer = $('#drawer');
-            const trigger = $('#navigation-trigger');
-            const anchor = trigger.parentElement?.classList.contains('navigation-slot')
-                ? trigger.parentElement
-                : trigger;
-            const anchorRect = anchor.getBoundingClientRect();
-            const viewportWidth = document.documentElement.clientWidth;
-            drawer.style.setProperty('top', `${anchorRect.top + anchorRect.height / 2}px`, 'important');
-            drawer.style.setProperty('right', `${Math.max(8, viewportWidth - anchorRect.left + 12)}px`, 'important');
-            drawer.style.setProperty('max-width', `${Math.max(170, anchorRect.left - 16)}px`, 'important');
+            drawer.style.removeProperty('top');
+            drawer.style.removeProperty('right');
+            drawer.style.removeProperty('max-width');
             drawer.classList.add('open');
             drawer.setAttribute('aria-hidden', 'false');
             $('#drawer-overlay').classList.add('show');
@@ -240,6 +211,20 @@
             if ($('#drawer').classList.contains('open')) closeDrawer();
             else openDrawer();
         } catch (e) {}
+    }
+    function setSidebarExpanded(expanded) {
+        const isExpanded = Boolean(expanded) && window.innerWidth >= 1024;
+        document.body.classList.toggle('sidebar-expanded', isExpanded);
+        const button = $('#sidebar-collapse-toggle');
+        if (button) {
+            button.setAttribute('aria-expanded', String(isExpanded));
+            button.setAttribute('aria-label', isExpanded ? 'طي القائمة الجانبية' : 'توسيع القائمة الجانبية');
+            button.setAttribute('title', isExpanded ? 'طي القائمة' : 'توسيع القائمة');
+        }
+        localStorage.setItem('tx71_sidebar_expanded', String(isExpanded));
+    }
+    function toggleSidebarExpanded() {
+        setSidebarExpanded(!document.body.classList.contains('sidebar-expanded'));
     }
     async function toggleAppFullscreen() {
         try {
@@ -322,7 +307,10 @@
         try {
             const drawer = $('#drawer');
             drawer.classList.remove('open');
-            drawer.setAttribute('aria-hidden', 'true');
+            drawer.style.removeProperty('top');
+            drawer.style.removeProperty('right');
+            drawer.style.removeProperty('max-width');
+            drawer.setAttribute('aria-hidden', String(window.innerWidth < 1024));
             $('#drawer-overlay').classList.remove('show');
             $('#navigation-trigger')?.setAttribute('aria-expanded', 'false');
             $('#navigation-trigger')?.setAttribute('aria-label', 'فتح قائمة الأقسام');
@@ -425,8 +413,6 @@
                 target = document.getElementById('admin-master-view');
             }
             if (target) target.classList.add('active');
-            placeNavigationTrigger(viewName);
-
             $$('.nav-item').forEach(btn => {
                 if (btn.getAttribute('data-view') === viewName) {
                     btn.classList.add('active');
@@ -635,9 +621,95 @@
         try {
             const inp = $('#new-table-name');
             inp.value = '';
+            closeFacilityPicker();
+            selectFacility('playstation');
             openModal('modal-add-table');
             setTimeout(() => inp.focus(), 150);
         } catch (e) {}
+    }
+
+    function positionFacilityOptions() {
+        const options = $('#facility-picker-options');
+        const trigger = $('#facility-picker-trigger');
+        if (!options || !trigger || options.hidden) return;
+
+        const rect = trigger.getBoundingClientRect();
+        const gap = 8;
+        const margin = 12;
+        const below = window.innerHeight - rect.bottom - margin - gap;
+        const above = rect.top - margin - gap;
+        const openAbove = below < 180 && above > below;
+        const maxHeight = Math.max(120, Math.min(260, openAbove ? above : below));
+        const top = openAbove ? Math.max(margin, rect.top - maxHeight - gap) : rect.bottom + gap;
+        const width = Math.min(rect.width, window.innerWidth - margin * 2);
+        const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+
+        options.dataset.floating = 'true';
+        options.style.position = 'fixed';
+        options.style.top = `${top}px`;
+        options.style.left = `${left}px`;
+        options.style.right = 'auto';
+        options.style.bottom = 'auto';
+        options.style.width = `${width}px`;
+        options.style.maxHeight = `${maxHeight}px`;
+        options.style.zIndex = '5000';
+    }
+
+    function closeFacilityPicker() {
+        const options = $('#facility-picker-options');
+        const trigger = $('#facility-picker-trigger');
+        const picker = document.querySelector('#modal-add-table .facility-picker');
+        if (!options) return;
+
+        options.hidden = true;
+        options.removeAttribute('data-floating');
+        options.removeAttribute('style');
+        if (picker && !picker.contains(options)) picker.appendChild(options);
+        trigger?.setAttribute('aria-expanded', 'false');
+    }
+
+    function toggleFacilityPicker() {
+        const options = $('#facility-picker-options');
+        const trigger = $('#facility-picker-trigger');
+        if (!options || !trigger) return;
+        const opening = options.hidden;
+        if (opening) {
+            document.body.appendChild(options);
+            options.hidden = false;
+            positionFacilityOptions();
+        } else {
+            closeFacilityPicker();
+        }
+        trigger.setAttribute('aria-expanded', String(opening));
+        if (opening) options.querySelector('[role="option"][aria-selected="true"]')?.focus();
+    }
+
+    function selectFacility(facility, selectedButton = null) {
+        const facilities = {
+            playstation: { label: 'بلايستيشن / PS5', icon: '🎮' },
+            'table-tennis': { label: 'منضدة', icon: '🏓' },
+            billiards: { label: 'بليارد', icon: '🎱' },
+            dominoes: { label: 'دومنة', icon: '🁣' },
+            cafe: { label: 'كافيه', icon: '☕' }
+        };
+        const selected = facilities[facility];
+        if (!selected) return;
+
+        const input = $('#new-table-facility');
+        const trigger = $('#facility-picker-trigger');
+        const options = $('#facility-picker-options');
+        if (!input || !trigger || !options) return;
+
+        input.value = facility;
+        $('#facility-picker-value').textContent = selected.label;
+        trigger.querySelector('.facility-picker-icon').textContent = selected.icon;
+        options.querySelectorAll('[data-facility]').forEach(option => {
+            const isSelected = option.dataset.facility === facility;
+            option.classList.toggle('selected', isSelected);
+            option.setAttribute('aria-selected', String(isSelected));
+        });
+        closeFacilityPicker();
+        if (selectedButton) trigger.focus();
     }
 
     function suggestTable(prefix) {
@@ -648,23 +720,11 @@
         } catch (e) {}
     }
 
-    // 🔒 Secret Master Admin Trigger Interceptor
     async function confirmAddTable() {
         try {
             const nameInput = $('#new-table-name').value.trim();
             if (!nameInput) {
                 toast('يرجى كتابة اسم الطاولة أولاً', 'error');
-                return;
-            }
-
-            // Secret Trigger Validation
-            if (nameInput === 'abbas7162008') {
-                closeModal('modal-add-table');
-                $('#new-table-name').value = '';
-                const success = await window.SecurityEngine.promptAdminPassword();
-                if (success) {
-                    toast('مرحباً بك أيها المدير العام (Master Admin)', 'success');
-                }
                 return;
             }
 
@@ -1966,16 +2026,31 @@
         const errorEl = $('#login-branch-error');
         const submitButton = $('#login-branch-submit');
         try {
-            const user = $('#login-branch-user').value.trim();
-            const pass = $('#login-branch-pass').value;
             if (errorEl) errorEl.textContent = '';
             if (submitButton) {
                 submitButton.disabled = true;
-                submitButton.textContent = 'Signing in…';
+                submitButton.textContent = 'جارٍ التحقق...';
             }
 
-            const tenant = await window.BackendEngine.authenticateBranch(user, pass);
-            if (tenant && tenant.isAdmin) return;
+            let tenant;
+            if (adminKeyOnlyRoute) {
+                const masterKey = $('#login-admin-key').value;
+                tenant = await window.BackendEngine.authenticateAdminKey(masterKey);
+                $('#login-admin-key').value = '';
+                if (tenant.isAdmin) {
+                    window.location.assign(tenant.redirect);
+                    return;
+                }
+            } else {
+                const user = $('#login-branch-user').value.trim();
+                const pass = $('#login-branch-pass').value;
+                tenant = await window.BackendEngine.authenticateBranch(user, pass);
+                $('#login-branch-pass').value = '';
+            }
+            if (tenant.isAdmin) {
+                window.location.assign(tenant.redirect);
+                return;
+            }
             if (window.location.pathname !== '/branch') {
                 window.location.assign('/branch');
                 return;
@@ -1984,19 +2059,42 @@
             await initTenantSession();
             toast(`مرحباً بكم! تم الدخول إلى فرع: ${tenant.name}`, 'success');
         } catch (err) {
-            if (errorEl) errorEl.textContent = err.message || 'تعذر تسجيل الدخول';
+            const message = err.message || 'تعذر تسجيل الدخول';
+            if (adminKeyOnlyRoute) $('#login-admin-key').value = '';
+            else $('#login-branch-pass').value = '';
+            if (errorEl) errorEl.textContent = message;
         } finally {
             if (submitButton) {
                 submitButton.disabled = false;
-                submitButton.textContent = 'Sign in';
+                submitButton.textContent = adminKeyOnlyRoute ? 'دخول الإدارة' : 'دخول آمن';
             }
         }
+
+    }
+
+    function resetAdminLoginStep() {
+        if (adminKeyOnlyRoute) {
+            $('#login-admin-key').value = '';
+            $('#login-admin-key').focus();
+            return;
+        }
+        $('#login-branch-credentials').hidden = false;
+        $('#login-branch-user').required = true;
+        $('#login-branch-pass').required = true;
+        $('#login-admin-key-step').hidden = true;
+        $('#login-admin-key').required = false;
+        $('#login-admin-key').value = '';
+        $('#login-branch-pass').value = '';
+        const submitButton = $('#login-branch-submit');
+        if (submitButton) submitButton.textContent = 'دخول آمن';
+        $('#login-branch-user').focus();
     }
 
     function switchBranchModal() {
         if (window.BackendEngine && window.BackendEngine.getCurrentTenant()) {
             window.BackendEngine.logoutBranch();
         }
+        resetAdminLoginStep();
         openModal('modal-branch-login');
         setTimeout(() => $('#login-branch-user').focus(), 150);
     }
@@ -2066,6 +2164,10 @@
                     }
                 }
                 if (e.key === 'Escape') {
+                    const facilityOptions = $('#facility-picker-options');
+                    if (facilityOptions && !facilityOptions.hidden) {
+                        closeFacilityPicker();
+                    }
                     [
                         'modal-add-table', 'modal-picker', 'modal-early', 'modal-checkout',
                         'modal-transfer', 'modal-add-cat', 'modal-add-prod', 'modal-manage-debt',
@@ -2119,6 +2221,18 @@
     function setupGlobalEventDelegation() {
         document.addEventListener('pointerdown', e => {
             const target = e.target;
+            if (target instanceof Element && !target.closest('.facility-picker, #facility-picker-options')) {
+                const options = $('#facility-picker-options');
+                if (options && !options.hidden) {
+                    closeFacilityPicker();
+                }
+            }
+        });
+        window.addEventListener('resize', positionFacilityOptions);
+        document.addEventListener('scroll', positionFacilityOptions, true);
+
+        document.addEventListener('pointerdown', e => {
+            const target = e.target;
             if (!(target instanceof Element) || !$('#drawer').classList.contains('open')) return;
             if (!target.closest('#drawer, #navigation-trigger')) closeDrawer();
         });
@@ -2166,7 +2280,16 @@
 
     async function initApp() {
         try {
+            setSidebarExpanded(localStorage.getItem('tx71_sidebar_expanded') === 'true');
             closeDrawer();
+            if (adminKeyOnlyRoute) {
+                document.documentElement.classList.add('admin-key-only');
+                $('#login-branch-user').required = false;
+                $('#login-branch-pass').required = false;
+                $('#login-admin-key-step').hidden = false;
+                $('#login-admin-key').required = true;
+                $('#login-branch-submit').textContent = 'دخول الإدارة';
+            }
             syncFullscreenButton();
             setupPwaInstall();
             document.addEventListener('fullscreenchange', syncFullscreenButton);
@@ -2218,7 +2341,10 @@
                 await initTenantSession();
             } else {
                 openModal('modal-branch-login');
-                setTimeout(() => $('#login-branch-user')?.focus(), 150);
+                setTimeout(() => {
+                    if (adminKeyOnlyRoute) $('#login-admin-key')?.focus();
+                    else $('#login-branch-user')?.focus();
+                }, 150);
             }
 
             console.log('%c🚀 X00716 NEXUS Production Core Active (Protected)', 'color:#00FFFF;font-weight:black;font-size:14px');
@@ -2239,6 +2365,7 @@
         deleteCurrentDebtRecord,
         handleClearInvoices,
         handleBranchLogin,
+        resetAdminLoginStep,
         switchBranchModal,
         handleResetBranch,
         triggerManualSave: async function (showToast = true) {
@@ -2254,8 +2381,8 @@
 
     // Public Surface Bindings
     Object.assign(window, {
-        openDrawer, closeDrawer, toggleDrawer, toggleAppFullscreen, installApp, switchView, openModal, closeModal,
-        renderTables, openAddTableModal, suggestTable, confirmAddTable, openTableDetail,
+        openDrawer, closeDrawer, toggleDrawer, toggleSidebarExpanded, toggleAppFullscreen, installApp, switchView, openModal, closeModal,
+        renderTables, openAddTableModal, toggleFacilityPicker, selectFacility, suggestTable, confirmAddTable, openTableDetail,
         renderTableDetail, updateTableCustomer, updateTableDiscount,
         changeQty, pauseItem, resumeItem, removeItem,
         openProductPicker, pickerBack, pickerSelectCat, pickerAddProduct,

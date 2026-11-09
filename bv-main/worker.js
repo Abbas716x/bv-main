@@ -18,6 +18,43 @@ function json(data, status = 200) {
     });
 }
 
+function withApiCors(response, request, env) {
+    const headers = new Headers(response.headers);
+    const origin = request.headers.get('Origin');
+    const allowedOrigins = String(env.API_ALLOWED_ORIGINS || '')
+        .split(',')
+        .map(value => value.trim())
+        .filter(Boolean);
+    let allowed = origin && allowedOrigins.includes(origin);
+
+    if (origin && !allowed) {
+        try {
+            const parsed = new URL(origin);
+            allowed = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)
+                && ['http:', 'https:'].includes(parsed.protocol);
+        } catch {
+            allowed = false;
+        }
+    }
+
+    if (allowed && origin) {
+        headers.set('Access-Control-Allow-Origin', origin);
+        headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+        headers.set('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type');
+        headers.set('Access-Control-Max-Age', '600');
+        const vary = headers.get('Vary');
+        if (!vary || !vary.split(',').some(value => value.trim().toLowerCase() === 'origin')) {
+            headers.set('Vary', vary ? `${vary}, Origin` : 'Origin');
+        }
+    }
+
+    return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers
+    });
+}
+
 function base64Url(bytes) {
     let binary = '';
     for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -27,6 +64,11 @@ function base64Url(bytes) {
 function fromBase64(value) {
     const binary = atob(value);
     return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+
+function fromBase64Url(value) {
+    const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+    return fromBase64(normalized + '='.repeat((4 - normalized.length % 4) % 4));
 }
 
 async function digest(value) {
@@ -59,11 +101,11 @@ async function hashPassword(password) {
 async function verifyPassword(password, stored) {
     const [algorithm, iterationsText, saltText, expectedText] = String(stored || '').split('$');
     const iterations = Number(iterationsText);
-    if (algorithm !== 'pbkdf2' || !Number.isInteger(iterations) || iterations < 10000 || iterations > 500000 ||
+    if (algorithm !== 'pbkdf2' || !Number.isInteger(iterations) || iterations < 10000 || iterations > 100000 ||
         !saltText || !expectedText) return false;
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
     const bits = await crypto.subtle.deriveBits(
-        { name: 'PBKDF2', hash: 'SHA-256', salt: fromBase64(saltText), iterations },
+        { name: 'PBKDF2', hash: 'SHA-256', salt: fromBase64Url(saltText), iterations },
         key,
         256
     );
@@ -232,30 +274,12 @@ async function handleLogin(request, env) {
     const username = String(body.username || '').trim().toLowerCase();
     const password = String(body.password || '').trim();
     if (!username || !password) throw new HttpError(400, 'يرجى ملء جميع الحقول');
+    if (username.length > 128 || password.length > 512) {
+        throw new HttpError(400, 'تجاوزت بيانات الدخول الحد المسموح');
+    }
 
     const ip = getClientIp(request);
     await checkRateLimit(env.DB, ip);
-
-    if (env.ADMIN_USERNAME && env.ADMIN_PASSWORD &&
-        constantTimeEqual(username, env.ADMIN_USERNAME.trim().toLowerCase()) &&
-        constantTimeEqual(password, env.ADMIN_PASSWORD)) {
-        await clearFailedLogins(env.DB, ip);
-        await logEvent(env.DB, {
-            branchId: 'MASTER_ADMIN',
-            branchName: 'المدير العام',
-            branchUser: username,
-            action: 'ADMIN_LOGIN_SUCCESS',
-            details: 'تسجيل دخول ناجح للمدير العام',
-            clientId: ip
-        });
-        return json({
-            ok: true,
-            isAdmin: true,
-            role: 'master_admin',
-            token: await issueSession(env.DB, 'master_admin'),
-            redirect: '/admin'
-        });
-    }
 
     const branch = await env.DB.prepare('SELECT * FROM branches WHERE username = ?')
         .bind(username).first();
@@ -300,6 +324,48 @@ async function handleLogin(request, env) {
     });
 }
 
+async function handleAdminLoginVerification(request, env) {
+    const body = await parseBody(request);
+    const masterKey = String(body.masterKey || '');
+    if (!masterKey) throw new HttpError(400, 'يرجى إدخال المفتاح السري');
+    if (masterKey.length > 512) throw new HttpError(400, 'تجاوز المفتاح الحد المسموح');
+    if (!env.ADMIN_MASTER_KEY_HASH) throw new HttpError(503, 'التحقق الإداري غير مهيأ على الخادم');
+
+    const ip = getClientIp(request);
+    await checkRateLimit(env.DB, ip);
+    const keyMatches = masterKey.length >= 20 && masterKey.length <= 512 &&
+        await verifyPassword(masterKey, env.ADMIN_MASTER_KEY_HASH);
+    if (!keyMatches) {
+        await recordFailedLogin(env.DB, ip);
+        await logEvent(env.DB, {
+            branchId: 'SECURITY_ALERT',
+            branchName: 'محاولة وصول غير مصرح',
+            branchUser: 'admin-key',
+            action: 'FAILED_ADMIN_KEY',
+            details: 'محاولة تحقق إداري بمفتاح غير صحيح',
+            clientId: ip,
+            severity: 'warning'
+        });
+        throw new HttpError(401, 'المفتاح السري غير صحيح');
+    }
+
+    await clearFailedLogins(env.DB, ip);
+    await logEvent(env.DB, {
+        branchId: 'MASTER_ADMIN',
+        branchName: 'المدير العام',
+        branchUser: 'admin',
+        action: 'ADMIN_LOGIN_SUCCESS',
+        details: 'تم تسجيل دخول المدير باستخدام المفتاح السري',
+        clientId: ip
+    });
+    return json({
+        ok: true,
+        role: 'master_admin',
+        token: await issueSession(env.DB, 'master_admin'),
+        redirect: '/admin'
+    });
+}
+
 async function handleApi(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -310,15 +376,8 @@ async function handleApi(request, env) {
     if (method === 'POST' && ['/api/auth/login', '/api/branches/login'].includes(path)) {
         return handleLogin(request, env);
     }
-
-    if (method === 'POST' && ['/api/auth/admin-login', '/api/admin/login'].includes(path)) {
-        const body = await parseBody(request);
-        const loginRequest = new Request(request.url.replace(path, '/api/auth/login'), {
-            method: 'POST',
-            headers: request.headers,
-            body: JSON.stringify(body)
-        });
-        return handleLogin(loginRequest, env);
+    if (method === 'POST' && path === '/api/auth/admin/verify') {
+        return handleAdminLoginVerification(request, env);
     }
 
     if (method === 'POST' && path === '/api/auth/logout') {
@@ -389,7 +448,6 @@ async function handleApi(request, env) {
         const username = String(body.username || '').trim().toLowerCase();
         const password = String(body.password || '').trim();
         if (!name || !username || !password) throw new HttpError(400, 'يرجى تقديم الاسم واسم المستخدم وكلمة المرور');
-        if (username === String(env.ADMIN_USERNAME || '').trim().toLowerCase()) throw new HttpError(400, 'اسم المستخدم محجوز للإدارة');
         const id = `branch_${crypto.randomUUID()}`;
         const createdAt = new Date().toISOString();
         const passwordHash = await hashPassword(password);
@@ -447,7 +505,6 @@ async function handleApi(request, env) {
             const name = body.name ? String(body.name).trim() : branch.name;
             const username = body.username ? String(body.username).trim().toLowerCase() : branch.username;
             if (!name || !username) throw new HttpError(400, 'الاسم واسم المستخدم مطلوبان');
-            if (username === String(env.ADMIN_USERNAME || '').trim().toLowerCase()) throw new HttpError(400, 'اسم المستخدم محجوز للإدارة');
             let passwordHash = branch.password_hash;
             if (body.password) passwordHash = await hashPassword(String(body.password));
             try {
@@ -590,48 +647,72 @@ async function handleApi(request, env) {
             throw new HttpError(401, 'جلسة غير صالحة لتسجيل هذا الحدث');
         }
         const body = await parseBody(request);
-        const branch = await getBranch(env.DB, id) || await env.DB.prepare('SELECT * FROM branches ORDER BY created_at LIMIT 1').first();
-        const reason = String(body.reason || 'محاولة فحص الأكواد أو فتح أدوات المطور').slice(0, 1000);
-        if (branch?.unfrozen_at && Date.now() - new Date(branch.unfrozen_at).getTime() < 15000) {
-            return json({ ok: true, gracePeriod: true, status: branch.status, message: 'فترة سماح نشطة بعد فك التجميد الإداري' });
-        }
-        if (branch) {
-            await env.DB.prepare(`
-                UPDATE branches SET status = 'frozen', frozen_reason = ?, frozen_at = COALESCE(frozen_at, ?) WHERE id = ?
-            `).bind(reason, new Date().toISOString(), branch.id).run();
-        }
-        await env.DB.prepare('UPDATE system_state SET frozen = 1, reason = ? WHERE id = 1').bind(reason).run();
+        const branchId = session.role === 'branch' ? session.branchId : id;
+        const branch = branchId === 'system' ? null : await getBranch(env.DB, branchId);
+        const reason = String(body.reason || 'تم تسجيل حدث أمني من واجهة الفرع').slice(0, 1000);
         await logEvent(env.DB, {
-            branchId: branch?.id || 'SYSTEM_WIDE',
-            branchName: branch?.name || 'كافة الفروع والنظام',
-            branchUser: branch?.username || 'Unknown',
-            action: 'TAMPER_SECURITY_BREACH',
-            details: `تم رصد محاولة فحص: ${reason}`,
+            branchId: branch?.id || 'SYSTEM',
+            branchName: branch?.name || 'النظام المركزي',
+            branchUser: branch?.username || 'SYSTEM',
+            action: 'CLIENT_SECURITY_EVENT',
+            details: reason,
             clientId: ip,
-            severity: 'critical'
+            severity: 'normal'
         });
-        return json({ ok: true, frozen: true, status: 'frozen', message: 'تم تسجيل الحدث الأمني' });
+        return json({ ok: true, recorded: true });
     }
 
     return json({ error: `المسار البرمجي غير موجود: ${method} ${path}` }, 404);
+}
+
+async function proxyGoApi(request, env) {
+    if (!env.GO_API_SECRET) return json({ ok: false, error: 'إعدادات خدمة API غير مكتملة' }, 503);
+    let origin;
+    try {
+        origin = new URL(env.GO_API_ORIGIN);
+    } catch {
+        return json({ ok: false, error: 'عنوان خدمة API غير صالح' }, 503);
+    }
+    if (origin.protocol !== 'https:' || origin.pathname !== '/' || origin.search || origin.hash) {
+        return json({ ok: false, error: 'يجب ضبط عنوان HTTPS أساسي لخدمة API' }, 503);
+    }
+
+    const requestUrl = new URL(request.url);
+    const target = new URL(`${requestUrl.pathname}${requestUrl.search}`, origin);
+    const initialRequest = new Request(target, request);
+    const headers = new Headers(initialRequest.headers);
+    headers.delete('X-TX71-Proxy-Secret');
+    headers.set('X-TX71-Proxy-Secret', env.GO_API_SECRET);
+    return fetch(new Request(initialRequest, { headers }));
 }
 
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
         try {
+            if (request.method === 'GET' && url.pathname === '/ZXCVBNOQI7') {
+                if (!env.ASSETS) return json({ error: 'لم يتم ربط ملفات الواجهة الثابتة' }, 500);
+                const loginUrl = new URL('/', request.url);
+                return env.ASSETS.fetch(new Request(loginUrl, request));
+            }
             if (url.pathname === '/admin' || url.pathname === '/adminx') {
                 return Response.redirect(new URL('/adminx.html', request.url), 302);
             }
             if (url.pathname.startsWith('/api/')) {
+                if (request.method === 'OPTIONS') {
+                    return withApiCors(new Response(null, { status: 204 }), request, env);
+                }
+                if (env.GO_API_ORIGIN) {
+                    return withApiCors(await proxyGoApi(request, env), request, env);
+                }
                 try {
-                    return await handleApi(request, env);
+                    return withApiCors(await handleApi(request, env), request, env);
                 } catch (error) {
                     if (error instanceof HttpError) {
-                        return json({ error: error.message, ...error.extra }, error.status);
+                        return withApiCors(json({ error: error.message, ...error.extra }, error.status), request, env);
                     }
                     console.error('[THUNDER API] Request failed:', error);
-                    return json({ ok: false, error: 'حدث خطأ غير متوقع في الخادم' }, 500);
+                    return withApiCors(json({ ok: false, error: 'حدث خطأ غير متوقع في الخادم' }, 500), request, env);
                 }
             }
             if (!env.ASSETS) return json({ error: 'لم يتم ربط ملفات الواجهة الثابتة' }, 500);

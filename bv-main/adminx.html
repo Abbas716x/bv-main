@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#0A0A0A">
-    <link rel="icon" type="image/svg+xml" href="/thunder-icon.svg">
-    <title>THUNDER Lounge OS — لوحة الإدارة المركزية</title>
+    <link rel="icon" type="image/png" href="/icons/icon-192.png">
+    <title>TX71 Lounge OS — لوحة الإدارة المركزية</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Tajawal:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -297,9 +297,9 @@
                 </div>
 
                 <div class="glass-card p-5 border-fuchsia-500/30 col-span-2 sm:col-span-1">
-                    <div class="text-[10px] font-mono text-fuchsia-400 tracking-wider mb-1">خروقات الفحص (DevTools)</div>
+                    <div class="text-[10px] font-mono text-fuchsia-400 tracking-wider mb-1">أحداث أمنية مسجلة</div>
                     <div id="stat-breaches-count" class="text-3xl font-black font-orbitron text-fuchsia-400">0</div>
-                    <div class="text-[10px] text-gray-400 mt-1 font-tajawal">محاولات فحص تم رصدها</div>
+                    <div class="text-[10px] text-gray-400 mt-1 font-tajawal">أحداث مسجلة في سجل النظام</div>
                 </div>
             </div>
 
@@ -312,7 +312,7 @@
                     ⏱️ سجل حركة الفروع وأوقات الفتح
                 </button>
                 <button class="tab-btn" data-tab="tab-breaches" onclick="switchAdminTab('tab-breaches')">
-                    🚨 سجل الخروقات والتجميد الأمني
+                    🚨 سجل الأحداث الأمنية والتجميد
                 </button>
                 <button class="tab-btn" data-tab="tab-logs" onclick="switchAdminTab('tab-logs')">
                     📜 سجل الرقابة العامة (Audit Logs)
@@ -397,7 +397,7 @@
                 </div>
             </section>
 
-            <!-- TAB 3: Breaches & Anti-Debug Incidents -->
+            <!-- TAB 3: Recorded security events -->
             <section id="tab-breaches" class="admin-tab-content hidden space-y-6">
                 <div class="glass-panel p-6 md:p-8 border-rose-500/30">
                     <div class="flex items-center justify-between gap-4 mb-6 pb-4 border-b border-rose-500/20">
@@ -406,14 +406,14 @@
                                 🚨
                             </div>
                             <div>
-                                <h3 class="text-lg font-black text-white font-tajawal">سجل الخروقات ومحاولات فحص الأكواد (DevTools Tamper)</h3>
-                                <p class="text-xs text-rose-300 font-mono mt-0.5">INSTANT FREEZE TRIGGERED EVENTS</p>
+                                <h3 class="text-lg font-black text-white font-tajawal">سجل الأحداث الأمنية المسجلة</h3>
+                                <p class="text-xs text-rose-300 font-mono mt-0.5">RECORDED SECURITY EVENTS</p>
                             </div>
                         </div>
                     </div>
 
                     <p class="text-xs text-gray-300 font-tajawal mb-4 leading-relaxed">
-                        عند قيام أي مستخدم أو موظف بالضغط على (F12) أو محاولة فتح أدوات المطور (Inspect Element)، يقوم نظام الحماية المتقدم بتجميد الفرع فورياً وإيقافه عن العمل نهائياً. يمكنك هنا مراجعة الحادثة وفك التجميد بقرارك:
+                        يعرض هذا القسم الأحداث الأمنية المسجلة من الخادم وحالات تجميد الفروع. لا يعتمد على اكتشاف أدوات المطور في المتصفح.
                     </p>
 
                     <div id="breaches-list-container" class="space-y-3">
@@ -569,6 +569,7 @@
 
     <!-- Scripts Logic -->
     <script src="/ion-storm.js"></script>
+    <script src="/api-config.js"></script>
     <script>
         const AUTH_STORAGE_KEY = 'nx_admin_session_token';
         let currentAdminToken = sessionStorage.getItem(AUTH_STORAGE_KEY) || '';
@@ -609,7 +610,7 @@
                 if (currentAdminToken) options.headers['Authorization'] = `Bearer ${currentAdminToken}`;
                 options.headers['Accept'] = 'application/json';
                 if (options.body) options.headers['Content-Type'] = 'application/json';
-                const res = await fetch(endpoint, options);
+                const res = await fetch(window.TX71Api.url(endpoint), options);
                 const body = await res.text();
                 if (!body.trim()) {
                     throw new Error(`الخادم لم يرجع بيانات (${res.status})`);
@@ -635,7 +636,7 @@
             currentAdminToken = '';
             try {
                 if (token) {
-                    await fetch('/api/auth/logout', {
+                    await fetch(window.TX71Api.url('/api/auth/logout'), {
                         method: 'POST',
                         headers: { Authorization: `Bearer ${token}` }
                     });
@@ -771,7 +772,7 @@
             }
         }
 
-        // Live Emergency Security Alerts Banner (Directly detects frozen/tampered branches)
+        // Show branch suspension states returned by the server.
         function renderEmergencyAlerts() {
             const container = document.getElementById('emergency-alerts-container');
             if (!container) return;
@@ -787,7 +788,7 @@
                             <span class="w-3 h-3 rounded-full bg-emerald-400 animate-pulse shadow-lg shadow-emerald-500/50"></span>
                             <div>
                                 <span class="text-xs font-bold text-emerald-400 font-tajawal">نظام الحماية المركزي متصل بخادم التطبيق:</span>
-                                <span class="text-gray-300 text-xs mr-2 font-tajawal">كافة الفروع تعمل بشكل آمن، ولم يتم رصد خروقات معلقة حالياً.</span>
+                                <span class="text-gray-300 text-xs mr-2 font-tajawal">تعرض هذه اللوحة حالة الفروع المسجلة لدى الخادم.</span>
                             </div>
                         </div>
                         <div class="text-[11px] font-mono text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-3 py-1 rounded-xl">
@@ -816,7 +817,7 @@
                                         <span class="text-[10px] bg-yellow-500 text-black font-black px-2.5 py-0.5 rounded-full font-mono">FROZEN / SECURITY LOCKDOWN</span>
                                     </div>
                                     <p class="text-xs text-yellow-200 mt-1 font-tajawal leading-relaxed">
-                                        <b>سبب الإغلاق الأمني:</b> ${escapeHtml(b.frozenReason || 'رصد محاولة فحص الأكواد أو أدوات المطور (DevTools Trap)')}
+                                        <b>سبب التجميد:</b> ${escapeHtml(b.frozenReason || 'تجميد إداري')}
                                     </p>
                                     <div class="text-[11px] text-gray-400 font-mono mt-1 flex items-center gap-2 flex-wrap">
                                         <span>🕒 توقيت الإغلاق: <b class="text-yellow-300">${frozenTime}</b></span>
@@ -836,7 +837,7 @@
                                     👁️ فحص البيانات
                                 </button>
                                 <button onclick="switchAdminTab('tab-breaches')" class="btn btn-ghost py-3 px-4 text-xs text-rose-300 border-rose-500/30 hover:bg-rose-500/10 flex-1 md:flex-none">
-                                    سجل الخروقات 📜
+                                    سجل الأحداث الأمنية 📜
                                 </button>
                             </div>
                         </div>
@@ -1015,7 +1016,7 @@
             if (!breaches || breaches.length === 0) {
                 container.innerHTML = `
                     <div class="p-8 text-center glass-card text-emerald-400 font-tajawal">
-                        🛡️ لم يتم رصد أي خروقات أمنية أو محاولات فحص DevTools حالياً. جميع الفروع تعمل بأمان.
+                        لا توجد أحداث أمنية مسجلة حالياً.
                     </div>
                 `;
                 return;
@@ -1481,7 +1482,7 @@
                 return;
             }
             try {
-                const response = await fetch('/api/auth/session', {
+                const response = await fetch(window.TX71Api.url('/api/auth/session'), {
                     headers: { Authorization: `Bearer ${currentAdminToken}`, Accept: 'application/json' }
                 });
                 const session = await response.json();

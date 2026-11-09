@@ -1,12 +1,11 @@
-const CACHE_NAME = 'thunder-lounge-os-v18-shell';
+const CACHE_NAME = 'tx71-shell-v40';
 const APP_SHELL = [
     '/',
     '/index.html',
-    '/styles.css?v=17',
-    '/app.js?v=16',
+    '/styles.css?v=34',
+    '/client-runtime.js?v=27',
     '/ion-storm.js',
-    '/backend-config.js',
-    '/security.js',
+    '/api-config.js',
     '/manifest.webmanifest',
     '/icons/icon-192.png',
     '/icons/icon-512.png',
@@ -26,7 +25,9 @@ self.addEventListener('activate', event => {
     event.waitUntil(
         caches.keys()
             .then(keys => Promise.all(keys
-                .filter(key => key.startsWith('thunder-lounge-os-') && key !== CACHE_NAME)
+                .filter(key => (
+                    key.startsWith('thunder-lounge-os-') || key.startsWith('tx71-shell-')
+                ) && key !== CACHE_NAME)
                 .map(key => caches.delete(key))))
             .then(() => self.clients.claim())
     );

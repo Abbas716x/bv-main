@@ -6,14 +6,19 @@
     <meta name="theme-color" content="#0A0A0A">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="description" content="THUNDER Lounge OS - إدارة حديثة للصالة والطاولات والمبيعات">
-    <meta property="og:title" content="THUNDER Lounge OS">
+    <meta name="description" content="TX71 Lounge OS - إدارة حديثة للصالة والطاولات والمبيعات">
+    <meta property="og:title" content="TX71 Lounge OS">
     <meta property="og:description" content="إدارة متطورة للصالة والطاولات والمبيعات">
-    <title>THUNDER Lounge OS</title>
+    <title>TX71 Lounge OS</title>
+    <script>
+        if (window.location.pathname === '/ZXCVBNOQI7') {
+            document.documentElement.classList.add('admin-key-only');
+        }
+    </script>
 
     <!-- Web App Manifest -->
     <link rel="manifest" href="/manifest.webmanifest">
-    <link rel="icon" type="image/svg+xml" href="/thunder-icon.svg">
+    <link rel="icon" type="image/png" href="/icons/icon-192.png">
     <link rel="apple-touch-icon" href="/icons/icon-192.png">
 
     <!-- Fonts -->
@@ -25,7 +30,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
 
     <!-- Master Architecture Stylesheet -->
-    <link rel="stylesheet" href="/styles.css?v=17">
+    <link rel="stylesheet" href="/styles.css?v=34">
 
 </head>
 
@@ -36,19 +41,17 @@
 
     <div class="bg-vignette"></div>
 
-    <!-- Security Breach & Permanent Branch Freeze Screen -->
+    <!-- Server-controlled branch suspension screen -->
     <div id="security-breach-overlay" class="security-overlay hidden">
         <div class="security-card glass text-center p-8 max-w-lg mx-4 border-rose-500 shadow-2xl">
             <div class="text-6xl mb-4 animate-bounce">🚨</div>
-            <h3 class="text-2xl font-black text-rose-500 tracking-wider font-mono">BRANCH FROZEN BY SECURITY PROTOCOL</h3>
+            <h3 class="text-2xl font-black text-rose-500 tracking-wider font-mono">BRANCH ACCESS SUSPENDED</h3>
             <p id="breach-reason-text" class="text-gray-200 text-sm mt-3 leading-relaxed font-tajawal">
-                تم رصد محاولة فحص العناصر أو فتح أدوات المطور (DevTools / Inspect).<br>
-                <b class="text-rose-400">تم تجميد هذا الفرع بالكامل وتوقفه عن العمل نهائياً فوراً</b> لحماية البيانات.<br>
-                لا يمكن إعادة تشغيل هذا الفرع أو فك التجميد إلا من خلال تدخل المدير العام حصراً عبر الإدارة المركزية.
+                تم تعليق هذا الفرع من الإدارة المركزية. تواصل مع المدير لإعادة تفعيله.
             </p>
             <div class="mt-6 flex flex-col gap-2">
                 <span class="badge badge-expired font-mono text-xs self-center">STATUS: FROZEN_UNTIL_ADMIN_INTERVENTION</span>
-                <span class="text-xs text-gray-400 font-mono mt-2">BREACH LOGGED & RECORDED ON CENTRAL SERVER</span>
+                <span class="text-xs text-gray-400 font-mono mt-2">BRANCH STATUS CONTROLLED BY SERVER</span>
             </div>
         </div>
     </div>
@@ -70,9 +73,14 @@
     <!-- Toast Notification Dispatcher -->
     <div id="toast-wrap"></div>
 
-    <!-- Compact icon rail, opened from the floating star button. -->
+    <!-- Navigation drawer -->
     <div id="drawer-overlay" class="drawer-overlay" onclick="window.closeDrawer()"></div>
     <aside id="drawer" class="drawer" aria-label="التنقل والإجراءات" aria-hidden="true">
+        <div class="sidebar-heading">
+            <strong>TX71 <span>LOUNGE OS</span></strong>
+            <button id="sidebar-collapse-toggle" class="sidebar-collapse-toggle" type="button" onclick="window.toggleSidebarExpanded()" aria-label="توسيع القائمة الجانبية" aria-expanded="false" title="توسيع القائمة">⇔</button>
+            <button type="button" class="sidebar-close" onclick="window.closeDrawer()" aria-label="إغلاق القائمة">×</button>
+        </div>
         <nav class="sidebar-nav" aria-label="أقسام النظام">
             <button class="nav-item active" data-view="dashboard" title="الرئيسية" aria-label="الرئيسية" onclick="window.switchView('dashboard')">
                 <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></svg><span class="nav-label">الرئيسية</span>
@@ -101,21 +109,22 @@
             <button class="nav-item action-logout" title="تسجيل الخروج" aria-label="تسجيل خروج الفرع" onclick="window.AppEngine && window.AppEngine.switchBranchModal()">
                 <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg><span class="nav-label">تسجيل الخروج</span>
             </button>
+            <button id="fullscreen-trigger" class="nav-item action-fullscreen" type="button" onclick="window.toggleAppFullscreen()" aria-label="تفعيل ملء الشاشة" title="ملء الشاشة">
+                <svg class="nav-icon fullscreen-enter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg>
+                <svg class="nav-icon fullscreen-exit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v5H3m13-5v5h5M3 16h5v5m13-5h-5v5"/></svg><span class="nav-label">ملء الشاشة</span>
+            </button>
+            <button id="install-trigger" class="nav-item action-install" type="button" onclick="window.installApp()" aria-label="تثبيت تطبيق TX71" title="تثبيت التطبيق" hidden>
+                <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg><span class="nav-label">تثبيت التطبيق</span>
+            </button>
         </div>
     </aside>
-    <button id="navigation-trigger" class="navigation-trigger" type="button" onclick="window.toggleDrawer()" aria-label="فتح القائمة الرئيسية" aria-controls="drawer" aria-expanded="false" title="القائمة">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.45 6.05L21 10.5l-6.55 2.45L12 19l-2.45-6.05L3 10.5l6.55-2.45L12 2Z"/><path d="m19 16 .9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16Z"/></svg>
-    </button>
-    <button id="fullscreen-trigger" class="fullscreen-trigger" type="button" onclick="window.toggleAppFullscreen()" aria-label="تفعيل ملء الشاشة" title="ملء الشاشة">
-        <svg class="fullscreen-enter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg>
-        <svg class="fullscreen-exit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v5H3m13-5v5h5M3 16h5v5m13-5h-5v5"/></svg>
-    </button>
-    <button id="install-trigger" class="install-trigger" type="button" onclick="window.installApp()" aria-label="تثبيت تطبيق ثاندر" title="تثبيت التطبيق">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
-    </button>
-
+    <header class="app-topbar" aria-label="رأس الصفحة">
+        <button id="navigation-trigger" class="navigation-trigger" type="button" onclick="window.toggleDrawer()" aria-label="فتح القائمة الرئيسية" aria-controls="drawer" aria-expanded="false" title="القائمة">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.45 6.05L21 10.5l-6.55 2.45L12 19l-2.45-6.05L3 10.5l6.55-2.45L12 2Z"/><path d="m19 16 .9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16Z"/></svg>
+        </button>
+    </header>
     <!-- Master Workspace -->
-    <main class="p-4 md:p-8 max-w-7xl mx-auto pb-24">
+    <main class="pos-workspace w-full min-w-0 px-3 sm:px-5 lg:px-8 pb-24">
 
         <!-- VIEW: Dashboard -->
         <section id="view-dashboard" class="view active">
@@ -192,7 +201,7 @@
                     <button class="btn btn-primary whitespace-nowrap" onclick="window.openAddTableModal && window.openAddTableModal()">+ فتح طاولة</button>
                 </div>
             </div>
-            <div id="tables-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"></div>
+            <div id="tables-grid" class="tables-grid"></div>
         </section>
 
         <!-- VIEW: Table Active Session -->
@@ -367,16 +376,23 @@
 
     <!-- Tenant Branch Login Modal -->
     <div id="modal-branch-login" class="modal-bd auth-gateway" style="z-index: 1000;">
-        <div class="auth-card glass-menu">
-            <img class="auth-mark" src="/thunder-icon.svg" alt="" aria-hidden="true">
-            <h1 class="auth-title">THUNDER <span>LOUNGE OPERATING SYSTEM</span></h1>
+        <div class="auth-card glass-menu relative">
+            <img class="auth-mark" src="/icons/icon-192.png" alt="" aria-hidden="true">
+            <h1 class="auth-title">TX71 <span>LOUNGE OPERATING SYSTEM</span></h1>
             <form id="branch-login-form" onsubmit="event.preventDefault(); window.AppEngine && window.AppEngine.handleBranchLogin();">
-                <label class="lbl" for="login-branch-user">Username</label>
-                <input type="text" id="login-branch-user" class="inp auth-input" required autocomplete="username">
-                <label class="lbl" for="login-branch-pass">Password</label>
-                <input type="password" id="login-branch-pass" class="inp auth-input" required autocomplete="current-password">
+                <div id="login-branch-credentials">
+                    <label class="lbl" for="login-branch-user">اسم المستخدم</label>
+                    <input type="text" id="login-branch-user" class="inp auth-input" required maxlength="128" autocomplete="username" autocapitalize="none" spellcheck="false">
+                    <label class="lbl" for="login-branch-pass">كلمة المرور</label>
+                    <input type="password" id="login-branch-pass" class="inp auth-input" required maxlength="512" autocomplete="current-password">
+                </div>
+                <div id="login-admin-key-step" hidden>
+                    <label class="lbl" for="login-admin-key">المفتاح السري</label>
+                    <input type="password" id="login-admin-key" class="inp auth-input" maxlength="512" autocomplete="off" autocapitalize="none" spellcheck="false">
+                    <button type="button" class="auth-back-button" onclick="window.AppEngine && window.AppEngine.resetAdminLoginStep()">العودة إلى بيانات الدخول</button>
+                </div>
                 <div id="login-branch-error" class="auth-error" role="alert" aria-live="polite"></div>
-                <button type="submit" id="login-branch-submit" class="btn btn-primary auth-submit">Sign in</button>
+                <button type="submit" id="login-branch-submit" class="btn btn-primary auth-submit">دخول آمن</button>
             </form>
         </div>
     </div>
@@ -390,18 +406,26 @@
                 <h3 class="text-2xl font-black text-white mt-2 font-tajawal">فتح طاولة جديدة</h3>
             </div>
             <label class="lbl">اسم الطاولة أو الجهاز</label>
-            <input type="text" id="new-table-name" class="inp mb-4 font-bold" placeholder="مثال: جهاز 5 VIP" autofocus>
+            <input type="text" id="new-table-name" class="inp mb-4 font-bold" placeholder="مثال: جهاز PS5 رقم 1" autofocus>
             <label class="lbl">نوع المرفق</label>
-            <select id="new-table-facility" class="inp mb-4 font-tajawal">
-                <option value="playstation">🎮 صالة بلي</option>
-                <option value="table-tennis">🏓 منضده</option>
-                <option value="billiards">🎱 بليارد</option>
-                <option value="dominoes">🁣 دومنه</option>
-                <option value="cafe">☕ كافيه</option>
-            </select>
+            <input type="hidden" id="new-table-facility" value="playstation">
+            <div class="facility-picker">
+                <button id="facility-picker-trigger" class="facility-picker-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="facility-picker-options" onclick="window.toggleFacilityPicker && window.toggleFacilityPicker()">
+                    <span class="facility-picker-icon" aria-hidden="true">🎮</span>
+                    <span id="facility-picker-value">بلايستيشن / PS5</span>
+                    <svg class="facility-picker-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div id="facility-picker-options" class="facility-picker-options" role="listbox" aria-label="اختر نوع المرفق" hidden>
+                    <button class="facility-picker-option selected" type="button" role="option" aria-selected="true" data-facility="playstation" onclick="window.selectFacility && window.selectFacility('playstation', this)"><span aria-hidden="true">🎮</span> بلايستيشن / PS5</button>
+                    <button class="facility-picker-option" type="button" role="option" aria-selected="false" data-facility="table-tennis" onclick="window.selectFacility && window.selectFacility('table-tennis', this)"><span aria-hidden="true">🏓</span> منضدة</button>
+                    <button class="facility-picker-option" type="button" role="option" aria-selected="false" data-facility="billiards" onclick="window.selectFacility && window.selectFacility('billiards', this)"><span aria-hidden="true">🎱</span> بليارد</button>
+                    <button class="facility-picker-option" type="button" role="option" aria-selected="false" data-facility="dominoes" onclick="window.selectFacility && window.selectFacility('dominoes', this)"><span aria-hidden="true">🁣</span> دومنة</button>
+                    <button class="facility-picker-option" type="button" role="option" aria-selected="false" data-facility="cafe" onclick="window.selectFacility && window.selectFacility('cafe', this)"><span aria-hidden="true">☕</span> كافيه</button>
+                </div>
+            </div>
             <div class="flex flex-wrap gap-2 mb-6">
                 <button class="btn btn-ghost text-xs py-2 px-3" onclick="window.suggestTable && window.suggestTable('جهاز PS5 ')">🎮 جهاز PS5</button>
-                <button class="btn btn-ghost text-xs py-2 px-3" onclick="window.suggestTable && window.suggestTable('غرفة VIP #')">👑 غرفة VIP</button>
+                <button class="btn btn-ghost text-xs py-2 px-3" onclick="window.suggestTable && window.suggestTable('طاولة بليارد ')">🎱 طاولة بليارد</button>
                 <button class="btn btn-ghost text-xs py-2 px-3" onclick="window.suggestTable && window.suggestTable('طاولة كافيه ')">☕ طاولة كافيه</button>
             </div>
             <button class="btn btn-primary w-full py-3.5 text-base" onclick="window.confirmAddTable && window.confirmAddTable()">✓ تأكيد الفتح (Enter)</button>
@@ -555,9 +579,7 @@
 
     <!-- Modular Production Scripts Execution Pipeline -->
     <script src="/ion-storm.js"></script>
-    <script src="/backend-config.js"></script>
-    <script src="/security.js"></script>
-    <script src="/app.js?v=16"></script>
+    <script type="module" src="/client-runtime.js?v=27"></script>
 
     <!-- PWA Worker Registration -->
     <script>

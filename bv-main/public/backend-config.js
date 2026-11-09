@@ -111,14 +111,6 @@
 
         setFbStatus('sync', 'AUTH');
 
-        // 1. Direct Master Admin Check (Redirects to adminx.html without server call)
-        const isMasterUser = (cleanUser === 'admin' || cleanUser === 'master' || cleanUser === '3bs' || cleanUser === 'المدير');
-        const isMasterPass = (cleanPass === '716c' || cleanPass === '716c' || cleanPass === 'admin' || cleanPass === 'admin123');
-        if (isMasterUser && isMasterPass) {
-            window.location.href = 'adminx.html';
-            return { name: 'المدير العام', isAdmin: true };
-        }
-
         let targetBranch = null;
 
         // 2. Client-Side Firestore Direct Query

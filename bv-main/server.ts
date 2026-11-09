@@ -1,10 +1,11 @@
+import 'dotenv/config';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { randomBytes, scryptSync, timingSafeEqual } from 'crypto';
+import { pbkdf2Sync, randomBytes, scryptSync, timingSafeEqual } from 'crypto';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -38,12 +39,20 @@ function recordFailedLogin(ip: string): void {
   current.count += 1;
 }
 
-function checkAdminCredentials(user: string, pass: string): boolean {
-  const u = String(user || '').trim().toLowerCase();
-  const p = String(pass || '').trim();
-  const expectedUser = process.env.ADMIN_USERNAME || '3as';
-  const expectedPassword = process.env.ADMIN_PASSWORD || '1';
-  return u === expectedUser.trim().toLowerCase() && p === expectedPassword;
+function verifyAdminMasterSecret(secret: string, stored: string): boolean {
+  const [algorithm, iterationsText, saltText, hashText] = String(stored || '').split('$');
+  const iterations = Number(iterationsText);
+  if (algorithm !== 'pbkdf2' || !Number.isInteger(iterations) || iterations < 10000 ||
+    iterations > 500000 || !saltText || !hashText) return false;
+  try {
+    const salt = Buffer.from(saltText, 'base64url');
+    const expected = Buffer.from(hashText, 'base64url');
+    if (salt.length < 8 || salt.length > 64 || expected.length !== 32) return false;
+    const actual = pbkdf2Sync(secret, salt, iterations, expected.length, 'sha256');
+    return timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
 }
 
 function issueSession(session: Omit<Session, 'expiresAt'>): string {
@@ -247,8 +256,8 @@ function saveStore(data: StoreData) {
 }
 
 async function startServer() {
-  if (process.env.NODE_ENV === 'production' && (!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD)) {
-    throw new Error('Production startup requires ADMIN_USERNAME and ADMIN_PASSWORD environment variables.');
+  if (process.env.NODE_ENV === 'production' && !process.env.ADMIN_MASTER_KEY_HASH) {
+    throw new Error('Production startup requires ADMIN_MASTER_KEY_HASH.');
   }
 
   const app = express();
@@ -309,64 +318,47 @@ async function startServer() {
     return res.json({ ok: true });
   });
 
-  // 1. Admin Authentication API (Handles both /api/auth/admin-login and /api/admin/login)
-  const handleAdminAuth = (req: Request, res: Response) => {
+  app.post(['/api/auth/admin-login', '/api/admin/login'], (req: Request, res: Response) => {
     const clientIp = req.ip || 'unknown';
     if (isLoginRateLimited(clientIp)) {
       return res.status(429).json({ error: 'محاولات كثيرة. يرجى الانتظار دقيقة قبل المحاولة مجدداً.' });
     }
-    const { username, password } = req.body;
-    if (checkAdminCredentials(username, password)) {
-      failedLogins.delete(clientIp);
-      const store = loadStore();
-      const logEntry: AuditLog = {
-        id: 'LOG_' + Date.now().toString(36),
-        branchId: 'MASTER_ADMIN',
-        branchName: 'المدير العام',
-        branchUser: String(username || 'admin'),
-        action: 'ADMIN_LOGIN_SUCCESS',
-        details: 'تسجيل دخول ناجح للمدير العام إلى لوحة التحكم adminx.html',
-        clientId: clientIp,
-        timestamp: new Date().toISOString(),
-        epoch: Date.now(),
-        severity: 'normal',
-      };
-      store.auditLogs.unshift(logEntry);
-      if (store.auditLogs.length > 200) store.auditLogs = store.auditLogs.slice(0, 200);
-      saveStore(store);
-
-      return res.json({
-        ok: true,
-        token: issueSession({ role: 'master_admin' }),
-        user: 'المدير العام (Admin)',
-        role: 'master_admin',
-        message: 'تم تسجيل الدخول بنجاح',
-      });
+    const masterSecret = typeof req.body?.masterSecret === 'string' ? req.body.masterSecret : '';
+    const storedHash = process.env.ADMIN_MASTER_KEY_HASH || '';
+    if (!masterSecret || masterSecret.length > 512) {
+      return res.status(400).json({ error: 'أدخل المفتاح السري للمدير' });
+    }
+    if (!storedHash) return res.status(503).json({ error: 'لم يتم إعداد المفتاح السري للمدير على الخادم' });
+    if (!verifyAdminMasterSecret(masterSecret, storedHash)) {
+      recordFailedLogin(clientIp);
+      return res.status(401).json({ error: 'المفتاح السري غير صحيح' });
     }
 
-    // Log failed attempt
-    recordFailedLogin(clientIp);
+    failedLogins.delete(clientIp);
     const store = loadStore();
-    const logEntry: AuditLog = {
+    store.auditLogs.unshift({
       id: 'LOG_' + Date.now().toString(36),
-      branchId: 'SECURITY_ALERT',
-      branchName: 'محاولة وصول غير مصرح',
-      branchUser: String(username || 'unknown'),
-      action: 'FAILED_ADMIN_LOGIN',
-      details: `محاولة فاشلة لتسجيل دخول الأدمن باسم مستخدم: ${username}`,
-      clientId: req.ip || 'unknown',
+      branchId: 'MASTER_ADMIN',
+      branchName: 'المدير العام',
+      branchUser: 'MASTER_KEY',
+      action: 'ADMIN_LOGIN_SUCCESS',
+      details: 'تسجيل دخول ناجح باستخدام المفتاح السري الرئيسي',
+      clientId: clientIp,
       timestamp: new Date().toISOString(),
       epoch: Date.now(),
-      severity: 'warning',
-    };
-    store.auditLogs.unshift(logEntry);
+      severity: 'normal',
+    });
+    if (store.auditLogs.length > 200) store.auditLogs = store.auditLogs.slice(0, 200);
     saveStore(store);
 
-    return res.status(401).json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
-  };
-
-  app.post('/api/auth/admin-login', handleAdminAuth);
-  app.post('/api/admin/login', handleAdminAuth);
+    return res.json({
+      ok: true,
+      isAdmin: true,
+      token: issueSession({ role: 'master_admin' }),
+      role: 'master_admin',
+      redirect: '/admin',
+    });
+  });
 
   // 2. Admin Branch Management APIs
   app.get('/api/admin/branches', requireAdmin, (req: Request, res: Response) => {
@@ -695,18 +687,6 @@ async function startServer() {
     const { username, password } = req.body;
     const cleanUser = String(username || '').trim().toLowerCase();
     const cleanPass = String(password || '').trim();
-
-    // Both account types share one login form; route only after server-side validation.
-    if (checkAdminCredentials(cleanUser, cleanPass)) {
-      failedLogins.delete(clientIp);
-      return res.status(200).json({
-        ok: true,
-        isAdmin: true,
-        role: 'master_admin',
-        token: issueSession({ role: 'master_admin' }),
-        redirect: '/admin',
-      });
-    }
 
     const store = loadStore();
     const branch = store.branches.find(

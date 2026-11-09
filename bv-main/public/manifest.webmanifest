@@ -1,6 +1,6 @@
 {
-  "name": "THUNDER Lounge OS",
-  "short_name": "THUNDER",
+  "name": "TX71 Lounge OS",
+  "short_name": "TX71",
   "description": "إدارة حديثة للصالة والطاولات والمبيعات",
   "start_url": "./index.html",
   "scope": "./",
@@ -25,13 +25,7 @@
       "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/thunder-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ],
   "categories": [

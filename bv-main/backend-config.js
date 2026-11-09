@@ -66,24 +66,24 @@
     async function parseApiResponse(response, operation) {
         const body = await response.text();
         if (!body.trim()) {
-            throw new Error(`الخادم لم يرجع بيانات أثناء ${operation} (HTTP ${response.status}). تحقق من نشر وتشغيل خادم Node/Express.`);
+            throw new Error(`الخادم لم يرجع بيانات أثناء ${operation} (HTTP ${response.status}). تحقق من نشر وتشغيل واجهة API.`);
         }
 
         try {
             return { response, result: JSON.parse(body) };
         } catch (error) {
             console.error(`[NEXUS API] ${operation} returned a non-JSON response:`, error);
-            throw new Error(`ردّ الخادم غير صالح أثناء ${operation} (HTTP ${response.status}). غالباً الموقع المنشور لا يوجّه طلبات /api إلى خادم التطبيق.`);
+            throw new Error(`ردّ الخادم غير صالح أثناء ${operation} (HTTP ${response.status}). تحقق من توجيه طلبات /api إلى خادم التطبيق.`);
         }
     }
 
     async function requestApiJson(url, options, operation) {
         let response;
         try {
-            response = await fetch(url, options);
+            response = await fetch(window.TX71Api.url(url), options);
         } catch (error) {
             console.error(`[NEXUS API] ${operation} request failed:`, error);
-            throw new Error('تعذر الاتصال بخادم التطبيق. تأكد من نشر نسخة Node/Express وأن عنوان الموقع يشير إلى الخادم الصحيح.');
+            throw new Error('تعذر الاتصال بخادم التطبيق. تحقق من اتصال الشبكة وخدمة API.');
         }
         return parseApiResponse(response, operation);
     }
@@ -150,17 +150,22 @@
             }
             throw new Error(result.error || 'تعذر التحقق من بيانات الدخول');
         }
-        if (result.isAdmin) {
+        if (result.role === 'master_admin') {
+            if (!result.token) throw new Error('استجابة دخول المدير غير صالحة');
+            currentTenant = null;
+            sessionStorage.removeItem(SESSION_TOKEN_KEY);
+            localStorage.removeItem(SESSION_BRANCH_KEY);
             sessionStorage.setItem('nx_admin_session_token', result.token);
-            window.location.assign(result.redirect || '/admin');
-            return { isAdmin: true };
+            setFbStatus('online', 'ONLINE');
+            return { isAdmin: true, redirect: window.TX71Api.pageUrl(result.redirect || '/admin') };
         }
+
         const targetBranch = result.branch;
         if (!targetBranch || !result.token) throw new Error('استجابة الدخول غير صالحة');
         currentTenant = targetBranch;
         sessionStorage.setItem(SESSION_TOKEN_KEY, result.token);
         localStorage.setItem(SESSION_BRANCH_KEY, JSON.stringify(currentTenant));
-        const dataResponse = await fetch(`/api/branches/${encodeURIComponent(currentTenant.id)}/data`, {
+        const dataResponse = await fetch(window.TX71Api.url(`/api/branches/${encodeURIComponent(currentTenant.id)}/data`), {
             headers: { Authorization: `Bearer ${result.token}`, Accept: 'application/json' }
         });
         let tenantResult;
@@ -195,6 +200,31 @@
         return currentTenant;
     }
 
+    async function authenticateAdminKey(masterKey) {
+        if (!masterKey) throw new Error('يرجى إدخال المفتاح السري');
+        setFbStatus('sync', 'AUTH');
+        const { response, result } = await requestApiJson('/api/auth/admin/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ masterKey })
+        }, 'التحقق الإداري');
+        if (!response.ok || !result.ok) {
+            setFbStatus('offline', 'AUTH_ERR');
+            const error = new Error(result.error || 'تعذر التحقق من المفتاح السري');
+            error.restartLogin = Boolean(result.restartLogin);
+            throw error;
+        }
+        if (result.role !== 'master_admin' || !result.token) {
+            throw new Error('استجابة دخول المدير غير صالحة');
+        }
+        currentTenant = null;
+        sessionStorage.removeItem(SESSION_TOKEN_KEY);
+        localStorage.removeItem(SESSION_BRANCH_KEY);
+        sessionStorage.setItem('nx_admin_session_token', result.token);
+        setFbStatus('online', 'ONLINE');
+        return { isAdmin: true, redirect: window.TX71Api.pageUrl(result.redirect || '/admin') };
+    }
+
     async function logoutBranch() {
         try {
             const previousTenant = currentTenant;
@@ -204,7 +234,7 @@
             }
             localStorage.removeItem(SESSION_BRANCH_KEY);
             const token = sessionStorage.getItem(SESSION_TOKEN_KEY);
-            if (token) fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+            if (token) fetch(window.TX71Api.url('/api/auth/logout'), { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
             sessionStorage.removeItem(SESSION_TOKEN_KEY);
             updateBranchUI();
             setFbStatus('sync', 'STANDBY');
@@ -222,7 +252,7 @@
         const token = sessionStorage.getItem(SESSION_TOKEN_KEY);
         if (!token) return false;
         try {
-            const response = await fetch('/api/auth/session', {
+            const response = await fetch(window.TX71Api.url('/api/auth/session'), {
                 headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
             });
             const { result } = await parseApiResponse(response, 'التحقق من الجلسة');
@@ -269,7 +299,7 @@
 
             const token = sessionStorage.getItem(SESSION_TOKEN_KEY);
             if (!token || !currentTenant) return;
-            fetch('/api/audit-logs', {
+            fetch(window.TX71Api.url('/api/audit-logs'), {
                 method: 'POST',
                 headers: {
                     Authorization: `Bearer ${token}`,
@@ -339,7 +369,7 @@
             const token = sessionStorage.getItem(SESSION_TOKEN_KEY);
             if (!currentTenant || !token) throw new Error('يلزم تسجيل الدخول إلى الفرع قبل الحفظ');
 
-            const serverResponse = await fetch(`/api/branches/${encodeURIComponent(targetId)}/data`, {
+            const serverResponse = await fetch(window.TX71Api.url(`/api/branches/${encodeURIComponent(targetId)}/data`), {
                 method: 'POST',
                 headers: {
                     Authorization: `Bearer ${token}`,
@@ -417,6 +447,7 @@
     window.BackendEngine = {
         init,
         authenticateBranch,
+        authenticateAdminKey,
         logoutBranch,
         getCurrentTenant: () => currentTenant,
         loadTenantLocal,

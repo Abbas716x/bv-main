@@ -35,6 +35,7 @@
                 } else {
                     app = firebase.app();
                 }
+                if (typeof firebase.firestore !== 'function') return null;
                 db = firebase.firestore();
                 isInitialized = true;
                 console.log('⚡ [NEXUS Firebase] Connected to Firestore project:', FIREBASE_CONFIG.projectId);
@@ -61,26 +62,7 @@
             const raw = localStorage.getItem('nx_cached_branches');
             if (raw) return JSON.parse(raw);
         } catch (e) {}
-        return [
-            {
-                id: 'branch_zayouni',
-                name: 'زیوني',
-                username: 'zayouni',
-                password: '716',
-                status: 'active',
-                createdAt: new Date().toISOString(),
-                openCount: 1
-            },
-            {
-                id: 'branch_mohammed',
-                name: 'محمد',
-                username: 'mohammed',
-                password: '716',
-                status: 'active',
-                createdAt: new Date().toISOString(),
-                openCount: 0
-            }
-        ];
+        return [];
     }
 
     function saveLocalBranches(branches) {
